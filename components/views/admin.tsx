@@ -2,7 +2,7 @@
 
 import { PhotoDriveCard } from "../photo-drive-card";
 import { useMemo, useState, type ComponentType, type FormEvent, type ReactNode } from "react";
-import { ChevronDown, ChevronRight, ChevronUp, Download, ClipboardList, Eye, EyeOff, KeyRound, Flame, Megaphone, Pencil, Globe, History, Mail, Printer, Search, ShieldCheck, Sparkles, Trash2, Users, ChartColumn, ImagePlus, Signpost, X } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronUp, Download, ClipboardList, Eye, EyeOff, KeyRound, Flame, Megaphone, Pencil, Ticket, Globe, History, Mail, Printer, Search, ShieldCheck, Sparkles, Trash2, Users, ChartColumn, ImagePlus, Signpost, X } from "lucide-react";
 import { TefillinIcon } from "../icons";
 import { bringBackFrom, categoryName, hiddenNowOrLater, hiddenRanges, hideFrom, orderedMivtzoim, reportColumns, type BuiltinType } from "@/lib/categories";
 import { dayWithParsha, weekTitle } from "@/lib/parsha";
@@ -18,6 +18,7 @@ import { ChanukahTestCard } from "../chanukah-test";
 import { useNav } from "@/lib/nav";
 import { ChavrusaFields, ChavrusaNames } from "../chavrusa-fields";
 import { RosterCard } from "./roster-admin";
+import { RaffleCard } from "./raffle";
 import { Avatar, Badge, Button, ButtonLink, Card, Chip, CardTitle, CategoryIcon, Empty, Field, IconButton, Input, Modal, PageHeader, Select, Textarea, cx, listClass } from "../ui";
 import { sum } from "./dashboard";
 import { isRtl, t, tn } from "@/lib/i18n";
@@ -57,6 +58,7 @@ export function AdminView() {
     { id: "poster", owner: true, icon: Megaphone, tone: "candle", title: "Poster", sub: "A picture that pops up for everyone when they open the site.", body: <PostersCard /> },
     { id: "people", icon: Users, tone: "sage", title: t("People"), sub: t("Find an account, change its details, set a new password, or make someone an admin."), body: <PeopleCard /> },
     { id: "names", icon: ClipboardList, tone: "ink", title: t("Names list"), sub: t("The Shiur Daled names people choose from, by yeshiva."), body: <RosterCard /> },
+    { id: "raffle", icon: Ticket, tone: "candle", title: t("Raffle"), sub: t("Draw winners from everyone who went on Mivtzoim, for a week or a range of weeks."), body: <RaffleCard /> },
     { id: "export", icon: Download, tone: "accent", title: t("Export to Excel"), sub: t("Everyone's Mivtzoim for the Duch. Opens in Excel, Google Sheets or Numbers."), body: <ExportCard /> },
     { id: "drive", owner: true, icon: Printer, tone: "sage", title: t("Print copies in Google Drive"), sub: "Save every shared photo large in your Google Drive, ready to print.", body: <PhotoDriveCard /> },
     { id: "chanukah", owner: true, icon: Flame, tone: "candle", title: t("Chanukah test mode"), sub: "See Chanukah ahead of time on this phone, and try logging.", body: <ChanukahTestCard /> },
