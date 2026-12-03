@@ -25,6 +25,8 @@ export interface Backend {
   hasAuth: boolean;
 
   currentUser(): Promise<Profile | null>;
+  /** Whether someone is signed in on this device, answered without asking the server, so loading can start right away. */
+  signedIn?(): Promise<boolean>;
   signIn(username: string, password: string): Promise<void>;
   /** needsConfirmation: a confirmation link was emailed and must be clicked before signing in. */
   signUp(input: SignUpInput): Promise<{ needsConfirmation: boolean }>;

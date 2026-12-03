@@ -77,19 +77,27 @@ export function createSupabaseBackend(url: string, key: string): Backend {
     },
     hasAuth: true,
 
+    async signedIn() {
+      const { data } = await sb.auth.getSession();
+      return !!data.session;
+    },
     async currentUser() {
-      const { data } = await sb.auth.getUser();
-      if (!data.user) return null;
-      const { data: p } = await sb.from("profiles").select("id, name, username, partners, role, avatar_url").eq("id", data.user.id).maybeSingle();
-      const username = p?.username || data.user.user_metadata?.username || null;
+      // The sign-in kept on this phone (refreshed when it's about to run out), rather than asking
+      // the server again each time: one wait less when the site opens. The database still checks
+      // every request on its own.
+      const { data: s } = await sb.auth.getSession();
+      const user = s.session?.user;
+      if (!user) return null;
+      const { data: p } = await again(() => sb.from("profiles").select("id, name, username, partners, role, avatar_url").eq("id", user.id).maybeSingle());
+      const username = p?.username || user.user_metadata?.username || null;
       return {
-        id: data.user.id,
+        id: user.id,
         name: p?.name || username || "You",
         username,
-        email: data.user.email ?? null,
+        email: user.email ?? null,
         partners: p?.partners ?? [],
         role: p?.role === "admin" ? "admin" : "user",
-        language: data.user.user_metadata?.language ?? null,
+        language: user.user_metadata?.language ?? null,
         avatar_url: p?.avatar_url ?? null,
       };
     },
@@ -203,14 +211,20 @@ export function createSupabaseBackend(url: string, key: string): Backend {
       // The database hands back at most 1,000 rows at a time. Admins can see everyone's entries,
       // which is well past that, so ask page by page until a short page says it's the last.
       const PAGE = 1000;
-      const rows: Tables[typeof table][] = [];
-      for (let from = 0; ; from += PAGE) {
-        // A weak phone signal can drop one request: ask again a couple of times before giving up.
-        const { data, error } = await again(() => sb.from(table).select("*").order("id").range(from, from + PAGE - 1));
+      // A weak phone signal can drop one request: ask again a couple of times before giving up.
+      const page = async (n: number) => {
+        const { data, error } = await again(() => sb.from(table).select("*").order("id").range(n * PAGE, n * PAGE + PAGE - 1));
         fail(error);
-        rows.push(...((data ?? []) as Tables[typeof table][]));
-        if (!data || data.length < PAGE) return rows;
+        return (data ?? []) as Tables[typeof table][];
+      };
+      const rows = await page(0);
+      // More than one page: ask for the next few at the same time instead of one after another.
+      for (let next = 1; rows.length === next * PAGE; next += 4) {
+        const more = await Promise.all([0, 1, 2, 3].map((i) => page(next + i)));
+        for (const m of more) rows.push(...m);
+        if (more.some((m) => m.length < PAGE)) break;
       }
+      return rows;
     },
     async insert(table, row) {
       const { data, error } = await sb.from(table).insert(row as never).select().single();
@@ -236,11 +250,11 @@ export function createSupabaseBackend(url: string, key: string): Backend {
     },
     async names(ids) {
       // In batches: hundreds of ids in one request make an address too long to send.
-      const data: { id: string; name: string; partners: string[] | null }[] = [];
-      for (let i = 0; i < ids.length; i += 100) {
-        const res = await again(() => sb.from("profiles").select("id, name, partners").in("id", ids.slice(i, i + 100)));
-        if (res.data) data.push(...res.data);
-      }
+      const batches: string[][] = [];
+      for (let i = 0; i < ids.length; i += 100) batches.push(ids.slice(i, i + 100));
+      // All the batches at the same time.
+      const answers = await Promise.all(batches.map((batch) => again(() => sb.from("profiles").select("id, name, partners").in("id", batch))));
+      const data = answers.flatMap((res) => (res.data ?? []) as { id: string; name: string; partners: string[] | null }[]);
       const out: Record<string, string> = {};
       for (const id of ids) {
         const p = data.find((x) => x.id === id);

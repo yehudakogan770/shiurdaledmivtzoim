@@ -350,6 +350,22 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const load = useCallback(async (b: Backend) => {
+    // Someone signed in on this phone: ask for their Mivtzoim at the same time as their account,
+    // not after it, so the site opens one wait sooner.
+    const signedIn = b.signedIn ? await b.signedIn().catch(() => true) : true;
+    const lists = signedIn
+      ? Promise.all([
+          b.list("groups"),
+          b.list("group_members"),
+          b.list("routes"),
+          b.list("locations"),
+          b.list("route_locations"),
+          b.list("personal_categories"),
+          b.list("mivtzoim_activity"),
+        ])
+      : null;
+    // Not used if the sign-in turns out to have ended; that mustn't show up as an error.
+    lists?.catch(() => {});
     const [user, saved] = await Promise.all([b.currentUser(), b.getSettings().catch(() => ({}))]);
     const merged = { ...DEFAULT_SETTINGS };
     for (const [k, v] of Object.entries(saved)) if (typeof v === "string" && (v || k === "announcement")) merged[k as keyof SiteSettings] = v;
@@ -372,15 +388,18 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setPeople([]);
       return;
     }
-    const [everyone, groups, members, routes, locations, stops, categories, entries] = await Promise.all([
+    const [everyone, [groups, members, routes, locations, stops, categories, entries]] = await Promise.all([
       user.role === "admin" ? b.listPeople().catch(() => [] as Profile[]) : Promise.resolve([] as Profile[]),
-      b.list("groups"),
-      b.list("group_members"),
-      b.list("routes"),
-      b.list("locations"),
-      b.list("route_locations"),
-      b.list("personal_categories"),
-      b.list("mivtzoim_activity"),
+      lists ??
+        Promise.all([
+          b.list("groups"),
+          b.list("group_members"),
+          b.list("routes"),
+          b.list("locations"),
+          b.list("route_locations"),
+          b.list("personal_categories"),
+          b.list("mivtzoim_activity"),
+        ]),
     ]);
     // The week's question and the Owner's messages are saved among the entries; take those out so they're never counted.
     const messages = entries.filter(isMessage).map(readMessage).filter((m): m is Message => !!m);
@@ -469,8 +488,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
   // Pick up other people's changes when the tab comes back into view.
   useEffect(() => {
     if (!backend) return;
+    let hiddenAt = 0;
     const onVisible = async () => {
+      if (document.visibilityState === "hidden") hiddenAt = Date.now();
       if (document.visibilityState !== "visible" || unsaved.current > 0) return;
+      // Coming back after a moment (a quick look at WhatsApp) changes nothing: no reload, no jump.
+      if (Date.now() - hiddenAt < 60_000) return;
       // A newer version of the site went live while this was in the background: load it.
       if (await newVersionOnline()) return window.location.reload();
       load(backend).catch(() => {});
