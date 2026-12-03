@@ -14,7 +14,7 @@ import { Button, Card, CardTitle, Field, IconButton, Input, Modal, Segmented, Se
  * One ticket for each week a person went. Nothing is saved: each draw is fresh.
  */
 export function RaffleCard() {
-  const { data } = useData();
+  const { data, roster } = useData();
   const weeks = useMemo(() => allWeeks(), []);
   const [span, setSpan] = useState<"one" | "range">("one");
   const [week, setWeek] = useState(currentWeek());
@@ -25,11 +25,11 @@ export function RaffleCard() {
   const [drawn, setDrawn] = useState<RaffleEntry[] | null>(null);
 
   const chosen = span === "one" ? [week] : weeks.filter((w) => w >= (from < to ? from : to) && w <= (from < to ? to : from));
-  const { entries, unnamed } = useMemo(() => raffleEntries(data.weeks, chosen), [data.weeks, chosen.join()]);
+  const { entries, unnamed, outside } = useMemo(() => raffleEntries(data.weeks, chosen, roster), [data.weeks, chosen.join(), roster]);
   const inIt = entries.filter((e) => !out.has(e.name));
   const tickets = inIt.reduce((n, e) => n + e.tickets, 0);
   const winners = Math.max(1, Math.min(inIt.length, Math.floor(Number(count)) || 1));
-  const routes = (e: RaffleEntry) => e.accounts.map((id) => data.names[id]).filter(Boolean).join(", ");
+  const routes = (e: RaffleEntry) => [e.yeshiva, ...e.accounts.map((id) => data.names[id]).filter(Boolean)].join(" · ");
   const weekChoice = (id: string, label: string, value: string, onChange: (w: string) => void) => (
     <Field label={label} htmlFor={id}>
       <Select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
@@ -44,7 +44,7 @@ export function RaffleCard() {
 
   return (
     <Card>
-      <CardTitle sub={t("Everyone named in \"Who went?\" gets one ticket for each week they went.")}>{t("Raffle")}</CardTitle>
+      <CardTitle sub={t("Everyone on the Shiur Daled list who is named in \"Who went?\" gets one ticket for each week they went.")}>{t("Raffle")}</CardTitle>
       <div className="grid gap-4 px-6 pb-6">
         <div>
         <Segmented
@@ -66,8 +66,10 @@ export function RaffleCard() {
           </div>
         )}
 
-        {entries.length === 0 ? (
-          <p className="rounded-2xl bg-sunken px-4 py-3 text-sm text-muted">{t("Nobody is named in \"Who went?\" for these weeks yet.")}</p>
+        {roster.length === 0 ? (
+          <p className="rounded-2xl bg-sunken px-4 py-3 text-sm text-muted">{t("The raffle is only for names on the Shiur Daled list, and the list is empty. Add the names under Admin, Names list.")}</p>
+        ) : entries.length === 0 ? (
+          <p className="rounded-2xl bg-sunken px-4 py-3 text-sm text-muted">{t("Nobody on the Shiur Daled list is named in \"Who went?\" for these weeks yet.")}</p>
         ) : (
           <>
             <p className="text-sm">
@@ -99,6 +101,11 @@ export function RaffleCard() {
               })}
             </ul>
           </>
+        )}
+        {outside.length > 0 && roster.length > 0 && (
+          <p className="text-sm text-muted">
+            {t("Went, but not on the Shiur Daled list, so not in the raffle (they still count in the Duch): {names}", { names: outside.join(", ") })}
+          </p>
         )}
         {unnamed.length > 0 && (
           <p className="text-sm text-muted">
